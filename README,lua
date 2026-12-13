@@ -1,0 +1,607 @@
+--!strict
+-- Hello Kitty Theme Hub UI (LocalScript for Roblox Studio / Testing)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ==========================================
+-- CONFIG & STATE
+-- ==========================================
+local Config = {
+	SlayFilters = { "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" },
+	SlayFilterIndex = 1,
+	AutoSlayFiltered = false,
+	AutoBreakEgg = false,
+	WalkSpeedEnabled = false,
+	WalkSpeed = 30,
+	AntiAFK = true,
+	ShowAnimalPanel = true,
+	ShowWeatherPanel = true,
+	ShowEventPanel = true,
+	SavedBaseCFrame = nil :: CFrame?,
+	AnimalFolders = { "Animals", "Pets", "Creatures", "Mobs", "Targets", "NPCs", "WorldAnimals" },
+	EggFolders = { "Eggs", "BreakableEggs", "SpawnedEggs", "WorldEggs", "ActiveEggs", "Nests" },
+	BaseFolders = { "Bases", "Plots", "Tycoons", "PlayerBases", "Spawns" },
+	WeatherKeys = { "Weather", "CurrentWeather", "ActiveWeather", "ServerWeather" },
+	EventKeys = { "Event", "CurrentEvent", "ActiveEvent", "SpecialEvent", "WorldEvent" },
+}
+
+local function getActiveSlayFilter(): string
+	return Config.SlayFilters[Config.SlayFilterIndex]
+end
+
+-- Remove old UI if re-executed
+local existing = PlayerGui:FindFirstChild("HelloKittyAnimalHub")
+if existing then
+	existing:Destroy()
+end
+
+-- ==========================================
+-- HELLO KITTY HUB UI BUILDER
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "HelloKittyAnimalHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+local MainHub = Instance.new("Frame")
+MainHub.Name = "KittyHubBox"
+MainHub.Size = UDim2.fromOffset(480, 345)
+MainHub.Position = UDim2.new(0.5, -240, 0.5, -172)
+MainHub.BackgroundColor3 = Color3.fromRGB(255, 232, 242)
+MainHub.BorderSizePixel = 0
+MainHub.Active = true
+MainHub.Parent = ScreenGui
+Instance.new("UICorner", MainHub).CornerRadius = UDim.new(0, 18)
+
+local HubStroke = Instance.new("UIStroke")
+HubStroke.Color = Color3.fromRGB(255, 95, 160)
+HubStroke.Thickness = 2.5
+HubStroke.Parent = MainHub
+
+-- Pastel Polka-Dot Background Layer
+local BgLayer = Instance.new("Frame")
+BgLayer.Size = UDim2.fromScale(1, 1)
+BgLayer.BackgroundColor3 = Color3.fromRGB(255, 242, 248)
+BgLayer.BorderSizePixel = 0
+BgLayer.ZIndex = 1
+BgLayer.Parent = MainHub
+Instance.new("UICorner", BgLayer).CornerRadius = UDim.new(0, 18)
+
+for i = 1, 20 do
+	local dot = Instance.new("Frame")
+	dot.Size = UDim2.fromOffset(10, 10)
+	dot.Position = UDim2.fromScale(((i * 37) % 92) / 100, ((i * 53) % 88) / 100)
+	dot.BackgroundColor3 = (i % 2 == 0) and Color3.fromRGB(255, 195, 222) or Color3.fromRGB(255, 218, 235)
+	dot.BackgroundTransparency = 0.35
+	dot.BorderSizePixel = 0
+	dot.ZIndex = 1
+	dot.Parent = BgLayer
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+end
+
+-- Hello Kitty Red Ribbon Bow Emblem (Top-Right)
+local BowFrame = Instance.new("Frame")
+BowFrame.Size = UDim2.fromOffset(54, 28)
+BowFrame.Position = UDim2.new(1, -66, 0, 8)
+BowFrame.BackgroundTransparency = 1
+BowFrame.ZIndex = 5
+BowFrame.Parent = MainHub
+
+local function addBowEar(offsetX: number)
+	local ear = Instance.new("Frame")
+	ear.Size = UDim2.fromOffset(21, 21)
+	ear.Position = UDim2.fromOffset(offsetX, 3)
+	ear.BackgroundColor3 = Color3.fromRGB(255, 42, 92)
+	ear.BorderSizePixel = 0
+	ear.ZIndex = 5
+	ear.Parent = BowFrame
+	Instance.new("UICorner", ear).CornerRadius = UDim.new(1, 0)
+end
+addBowEar(2)
+addBowEar(31)
+
+local bowCenter = Instance.new("Frame")
+bowCenter.Size = UDim2.fromOffset(14, 14)
+bowCenter.Position = UDim2.fromOffset(20, 7)
+bowCenter.BackgroundColor3 = Color3.fromRGB(215, 20, 68)
+bowCenter.BorderSizePixel = 0
+bowCenter.ZIndex = 6
+bowCenter.Parent = BowFrame
+Instance.new("UICorner", bowCenter).CornerRadius = UDim.new(0, 6)
+
+-- Header Bar
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 44)
+Header.BackgroundColor3 = Color3.fromRGB(255, 148, 194)
+Header.BorderSizePixel = 0
+Header.ZIndex = 3
+Header.Parent = MainHub
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 18)
+
+local HeaderTitle = Instance.new("TextLabel")
+HeaderTitle.Size = UDim2.new(1, -120, 1, 0)
+HeaderTitle.Position = UDim2.fromOffset(14, 0)
+HeaderTitle.BackgroundTransparency = 1
+HeaderTitle.Text = "Kitty Slay & Egg Hub"
+HeaderTitle.TextColor3 = Color3.fromRGB(115, 18, 60)
+HeaderTitle.Font = Enum.Font.FredokaOne
+HeaderTitle.TextSize = 18
+HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
+HeaderTitle.ZIndex = 4
+HeaderTitle.Parent = Header
+
+local MinimizeBtn = Instance.new("TextButton")
+MinimizeBtn.Size = UDim2.fromOffset(28, 28)
+MinimizeBtn.Position = UDim2.new(1, -102, 0.5, -14)
+MinimizeBtn.BackgroundColor3 = Color3.fromRGB(255, 248, 252)
+MinimizeBtn.Text = "-"
+MinimizeBtn.TextColor3 = Color3.fromRGB(185, 30, 92)
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.TextSize = 18
+MinimizeBtn.ZIndex = 5
+MinimizeBtn.Parent = Header
+Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(1, 0)
+
+-- Dragging Logic for MainHub
+do
+	local dragging = false
+	local dragInput: InputObject? = nil
+	local dragStart = Vector3.zero
+	local startPos = MainHub.Position
+
+	Header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = MainHub.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	Header.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			MainHub.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- Navigation Tabs
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -20, 0, 34)
+TabBar.Position = UDim2.fromOffset(10, 50)
+TabBar.BackgroundColor3 = Color3.fromRGB(255, 210, 230)
+TabBar.BorderSizePixel = 0
+TabBar.ZIndex = 3
+TabBar.Parent = MainHub
+Instance.new("UICorner", TabBar).CornerRadius = UDim.new(0, 10)
+
+local TabList = Instance.new("UIListLayout")
+TabList.FillDirection = Enum.FillDirection.Horizontal
+TabList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+TabList.Padding = UDim.new(0, 8)
+TabList.Parent = TabBar
+
+local TabPad = Instance.new("UIPadding")
+TabPad.PaddingTop = UDim.new(0, 4)
+TabPad.PaddingBottom = UDim.new(0, 4)
+TabPad.Parent = TabBar
+
+local PagesHolder = Instance.new("Frame")
+PagesHolder.Size = UDim2.new(1, -20, 1, -94)
+PagesHolder.Position = UDim2.fromOffset(10, 90)
+PagesHolder.BackgroundTransparency = 1
+PagesHolder.ZIndex = 3
+PagesHolder.Parent = MainHub
+
+local pages: { [string]: ScrollingFrame } = {}
+local tabBtns: { [string]: TextButton } = {}
+
+local function createPage(name: string, order: number): ScrollingFrame
+	local page = Instance.new("ScrollingFrame")
+	page.Name = name .. "Page"
+	page.Size = UDim2.fromScale(1, 1)
+	page.CanvasSize = UDim2.new(0, 0, 0, 360)
+	page.ScrollBarThickness = 5
+	page.ScrollBarImageColor3 = Color3.fromRGB(255, 110, 172)
+	page.BackgroundTransparency = 1
+	page.Visible = false
+	page.ZIndex = 3
+	page.Parent = PagesHolder
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = page
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(142, 26)
+	btn.LayoutOrder = order
+	btn.BackgroundColor3 = Color3.fromRGB(255, 175, 210)
+	btn.Text = name
+	btn.TextColor3 = Color3.fromRGB(115, 20, 62)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.ZIndex = 4
+	btn.Parent = TabBar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+	btn.MouseButton1Click:Connect(function()
+		for k, p in pairs(pages) do
+			p.Visible = (k == name)
+		end
+		for k, b in pairs(tabBtns) do
+			b.BackgroundColor3 = (k == name) and Color3.fromRGB(255, 92, 155) or Color3.fromRGB(255, 175, 210)
+			b.TextColor3 = (k == name) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(115, 20, 62)
+		end
+	end)
+
+	pages[name] = page
+	tabBtns[name] = btn
+	return page
+end
+
+local farmPage = createPage("Slay & Eggs", 1)
+local movePage = createPage("Base & Speed", 2)
+local hudPage = createPage("Screen Panels", 3)
+
+farmPage.Visible = true
+tabBtns["Slay & Eggs"].BackgroundColor3 = Color3.fromRGB(255, 92, 155)
+tabBtns["Slay & Eggs"].TextColor3 = Color3.fromRGB(255, 255, 255)
+
+-- Control Builders
+local orderMap: { [Instance]: number } = {}
+local function getNextOrder(parent: Instance): number
+	local n = (orderMap[parent] or 0) + 1
+	orderMap[parent] = n
+	return n
+end
+
+local function makeToggle(parent: Instance, text: string, defaultOn: boolean, callback: (boolean) -> ())
+	local state = defaultOn
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -8, 0, 36)
+	row.LayoutOrder = getNextOrder(parent)
+	row.BackgroundColor3 = Color3.fromRGB(255, 250, 253)
+	row.BorderSizePixel = 0
+	row.ZIndex = 4
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 180, 212)
+	stroke.Thickness = 1.5
+	stroke.Parent = row
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -86, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = text
+	lbl.TextColor3 = Color3.fromRGB(95, 20, 55)
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 13
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 5
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(66, 24)
+	btn.Position = UDim2.new(1, -74, 0.5, -12)
+	btn.BackgroundColor3 = state and Color3.fromRGB(255, 80, 150) or Color3.fromRGB(215, 195, 205)
+	btn.Text = state and "ON" or "OFF"
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.ZIndex = 5
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	btn.MouseButton1Click:Connect(function()
+		state = not state
+		btn.Text = state and "ON" or "OFF"
+		btn.BackgroundColor3 = state and Color3.fromRGB(255, 80, 150) or Color3.fromRGB(215, 195, 205)
+		callback(state)
+	end)
+end
+
+local function makeButton(parent: Instance, text: string, callback: (TextButton) -> ()): TextButton
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -8, 0, 36)
+	btn.LayoutOrder = getNextOrder(parent)
+	btn.BackgroundColor3 = Color3.fromRGB(255, 105, 165)
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.ZIndex = 4
+	btn.Parent = parent
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+
+	btn.MouseButton1Click:Connect(function()
+		callback(btn)
+	end)
+	return btn
+end
+
+-- ==========================================
+-- ON-SCREEN PANELS: ANIMAL PANEL, WEATHER PANEL, EVENT PANEL
+-- ==========================================
+local function makeFloatingPanel(name: string, titleText: string, pos: UDim2, size: UDim2): Frame
+	local panel = Instance.new("Frame")
+	panel.Name = name
+	panel.Size = size
+	panel.Position = pos
+	panel.BackgroundColor3 = Color3.fromRGB(255, 236, 245)
+	panel.BackgroundTransparency = 0.06
+	panel.BorderSizePixel = 0
+	panel.Active = true
+	panel.Draggable = true
+	panel.Parent = ScreenGui
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 105, 165)
+	stroke.Thickness = 2
+	stroke.Parent = panel
+
+	local header = Instance.new("TextLabel")
+	header.Name = "HeaderLabel"
+	header.Size = UDim2.new(1, -12, 0, 24)
+	header.Position = UDim2.fromOffset(8, 3)
+	header.BackgroundTransparency = 1
+	header.Text = titleText
+	header.TextColor3 = Color3.fromRGB(130, 20, 70)
+	header.Font = Enum.Font.FredokaOne
+	header.TextSize = 14
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.Parent = panel
+
+	return panel
+end
+
+-- 1. Animal Panel on Screen
+local AnimalPanel = makeFloatingPanel("AnimalScreenPanel", "Animal Panel (0)", UDim2.new(0, 16, 0.16, 0), UDim2.fromOffset(215, 160))
+local AnimalHeader = AnimalPanel:FindFirstChild("HeaderLabel") :: TextLabel
+
+local AnimalList = Instance.new("ScrollingFrame")
+AnimalList.Size = UDim2.new(1, -12, 1, -32)
+AnimalList.Position = UDim2.fromOffset(6, 28)
+AnimalList.BackgroundColor3 = Color3.fromRGB(255, 252, 254)
+AnimalList.BorderSizePixel = 0
+AnimalList.ScrollBarThickness = 4
+AnimalList.CanvasSize = UDim2.new(0, 0, 0, 0)
+AnimalList.Parent = AnimalPanel
+Instance.new("UICorner", AnimalList).CornerRadius = UDim.new(0, 8)
+local animalLayout = Instance.new("UIListLayout")
+animalLayout.Padding = UDim.new(0, 3)
+animalLayout.Parent = AnimalList
+
+-- 2. Weather Panel on Screen
+local WeatherPanel = makeFloatingPanel("WeatherScreenPanel", "Weather Panel", UDim2.new(0, 16, 0.16, 170), UDim2.fromOffset(215, 68))
+local WeatherValueLabel = Instance.new("TextLabel")
+WeatherValueLabel.Size = UDim2.new(1, -12, 0, 34)
+WeatherValueLabel.Position = UDim2.fromOffset(8, 26)
+WeatherValueLabel.BackgroundTransparency = 1
+WeatherValueLabel.Text = "Weather: Clear"
+WeatherValueLabel.TextColor3 = Color3.fromRGB(95, 20, 55)
+WeatherValueLabel.Font = Enum.Font.GothamBold
+WeatherValueLabel.TextSize = 12
+WeatherValueLabel.TextXAlignment = Enum.TextXAlignment.Left
+WeatherValueLabel.TextWrapped = true
+WeatherValueLabel.Parent = WeatherPanel
+
+-- 3. Event Panel on Screen
+local EventPanel = makeFloatingPanel("EventScreenPanel", "Event Panel", UDim2.new(0, 16, 0.16, 248), UDim2.fromOffset(215, 68))
+local EventValueLabel = Instance.new("TextLabel")
+EventValueLabel.Size = UDim2.new(1, -12, 0, 34)
+EventValueLabel.Position = UDim2.fromOffset(8, 26)
+EventValueLabel.BackgroundTransparency = 1
+EventValueLabel.Text = "Event: None Active"
+EventValueLabel.TextColor3 = Color3.fromRGB(95, 20, 55)
+EventValueLabel.Font = Enum.Font.GothamBold
+EventValueLabel.TextSize = 12
+EventValueLabel.TextXAlignment = Enum.TextXAlignment.Left
+EventValueLabel.TextWrapped = true
+EventValueLabel.Parent = EventPanel
+
+-- ==========================================
+-- GAME MECHANICS: BASE TELEPORT, AUTO BREAK EGG, FILTERED SLAY, PANELS
+-- ==========================================
+type EntityEntry = {
+	Obj: Instance,
+	Name: string,
+	Rarity: string,
+	Position: Vector3?,
+	Prompt: ProximityPrompt?,
+}
+
+local function getHRP(): BasePart?
+	local char = LocalPlayer.Character
+	if not char then return nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	return if hrp and hrp:IsA("BasePart") then hrp else nil
+end
+
+local function getObjPos(inst: Instance): Vector3?
+	if inst:IsA("BasePart") then
+		return inst.Position
+	elseif inst:IsA("Model") then
+		local p = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+		return if p then p.Position else nil
+	end
+	return nil
+end
+
+local function getObjPrompt(inst: Instance): ProximityPrompt?
+	for _, d in ipairs(inst:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
+			return d
+		end
+	end
+	return nil
+end
+
+-- Save initial spawn position as fallback base
+task.defer(function()
+	local hrp = getHRP()
+	if hrp then
+		Config.SavedBaseCFrame = hrp.CFrame
+	end
+end)
+
+local function findPlayerBaseCFrame(): CFrame?
+	if Config.SavedBaseCFrame then
+		return Config.SavedBaseCFrame
+	end
+
+	for _, folderName in ipairs(Config.BaseFolders) do
+		local folder = workspace:FindFirstChild(folderName)
+		if folder then
+			for _, plot in ipairs(folder:GetChildren()) do
+				local owner = plot:GetAttribute("Owner") or plot:GetAttribute("Player")
+				if owner == LocalPlayer.Name or owner == LocalPlayer.UserId or string.find(string.lower(plot.Name), string.lower(LocalPlayer.Name)) then
+					local pos = getObjPos(plot)
+					if pos then
+						return CFrame.new(pos + Vector3.new(0, 4, 0))
+					end
+				end
+			end
+		end
+	end
+
+	local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	if spawn then
+		return spawn.CFrame + Vector3.new(0, 4, 0)
+	end
+	return nil
+end
+
+local function stealTeleportToBase()
+	local hrp = getHRP()
+	if not hrp then return end
+
+	-- Trigger any nearby steal prompt first before warping back to base
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if desc:IsA("ProximityPrompt") and desc.Enabled then
+			local parentPos = if desc.Parent then getObjPos(desc.Parent) else nil
+			if parentPos and (parentPos - hrp.Position).Magnitude <= 18 then
+				pcall(function()
+					fireproximityprompt(desc)
+				end)
+			end
+		end
+	end
+
+	local targetCF = findPlayerBaseCFrame()
+	if targetCF then
+		hrp.CFrame = targetCF
+	end
+end
+
+local function scanAnimals(): { EntityEntry }
+	local results: { EntityEntry } = {}
+	local seen: { [Instance]: boolean } = {}
+
+	local function tryAdd(obj: Instance)
+		if seen[obj] then return end
+		if LocalPlayer.Character and obj:IsDescendantOf(LocalPlayer.Character) then return end
+		local pos = getObjPos(obj)
+		if not pos then return end
+
+		local rarityAttr = obj:GetAttribute("Rarity") or obj:GetAttribute("Tier")
+		local rarity = if typeof(rarityAttr) == "string" and rarityAttr ~= "" then rarityAttr else "Common"
+		local prompt = getObjPrompt(obj)
+		local hum = obj:FindFirstChildWhichIsA("Humanoid")
+
+		seen[obj] = true
+		table.insert(results, {
+			Obj = obj,
+			Name = obj.Name,
+			Rarity = rarity,
+			Position = pos,
+			Prompt = prompt,
+		})
+	end
+
+	for _, folderName in ipairs(Config.AnimalFolders) do
+		local folder = workspace:FindFirstChild(folderName)
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				tryAdd(child)
+			end
+		end
+	end
+
+	return results
+end
+
+local function matchesSlayFilter(entry: EntityEntry): boolean
+	local active = getActiveSlayFilter()
+	if active == "All" then
+		return true
+	end
+	return string.lower(entry.Rarity) == string.lower(active)
+end
+
+local function activateWeaponAndRemotes(keywords: { string })
+	local char = LocalPlayer.Character
+	if not char then return end
+
+	local tool = char:FindFirstChildWhichIsA("Tool") or LocalPlayer.Backpack:FindFirstChildWhichIsA("Tool")
+	if tool then
+		if tool.Parent ~= char then
+			local hum = char:FindFirstChildWhichIsA("Humanoid")
+			if hum then
+				hum:EquipTool(tool)
+			end
+		end
+		pcall(function()
+			tool:Activate()
+		end)
+	end
+
+	for _, rem in ipairs(ReplicatedStorage:GetDescendants()) do
+		if rem:IsA("RemoteEvent") then
+			local lower = string.lower(rem.Name)
+			for _, kw in ipairs(keywords) do
+				if string.find(lower, kw) then
+					pcall(function()
+						rem:FireServer()
+					end)
+					break
+				end
+			end
+		end
+	end
+end
+
+local function runFilteredSlay()
+	local hrp = getHRP()
+	if not hrp then return end
+
+	local animals = scan
