@@ -1,0 +1,715 @@
+-- Slay & Steal Utility Box (Auto Steal + TP Base, WalkSpeed, Auto Slay + Filter, Animal Panel, Weather Panel, Anti-AFK, Event)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local State = {
+    AutoSteal = false,
+    TPBaseOnSteal = true,
+    StealRange = 20,
+    WalkSpeedEnabled = false,
+    WalkSpeed = 65,
+    AutoSlay = false,
+    SlayFilter = "ALL", -- ALL, BOSS, MINION, ANIMAL, EGG
+    AntiAFK = true,
+    EventAuto = false,
+    SelectedAnimalAction = "Collect",
+    SelectedWeather = "Clear",
+    SelectedEvent = "Auto"
+}
+
+-- Saved custom base CFrame (can also be updated by "Set Base Here" button)
+local SavedBaseCFrame = nil
+
+-- Helper: Find a likely base/drop-off location in Workspace
+local function findBaseCFrame()
+    if SavedBaseCFrame then return SavedBaseCFrame end
+
+    local keywords = {"base", "home", "drop", "sell", "plot", "delivery", "spawn", "safe"}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            local lname = obj.Name:lower()
+            for _, kw in ipairs(keywords) do
+                if lname:find(kw) then
+                    return obj.CFrame + Vector3.new(0, 4, 0)
+                end
+            end
+        end
+    end
+
+    if LocalPlayer:FindFirstChild("SpawnLocation") then
+        return LocalPlayer.SpawnLocation.CFrame + Vector3.new(0, 4, 0)
+    end
+    return nil
+end
+
+local function teleportToBase()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local targetCF = findBaseCFrame()
+    if targetCF then
+        hrp.CFrame = targetCF
+    end
+end
+
+-- Create Main GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SlayStealFullBox"
+ScreenGui.ResetOnSpawn = false
+pcall(function() ScreenGui.Parent = game:GetService("CoreGui") end)
+if not ScreenGui.Parent then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local MainBox = Instance.new("Frame")
+MainBox.Name = "MainBox"
+MainBox.Size = UDim2.new(0, 310, 0, 360)
+MainBox.Position = UDim2.new(0.04, 0, 0.18, 0)
+MainBox.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+MainBox.BorderSizePixel = 0
+MainBox.Active = true
+MainBox.Draggable = true
+MainBox.Parent = ScreenGui
+
+local BoxCorner = Instance.new("UICorner")
+BoxCorner.CornerRadius = UDim.new(0, 8)
+BoxCorner.Parent = MainBox
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 34)
+Header.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
+Header.BorderSizePixel = 0
+Header.Parent = MainBox
+
+local HeaderCorner = Instance.new("UICorner")
+HeaderCorner.CornerRadius = UDim.new(0, 8)
+HeaderCorner.Parent = Header
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -70, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "Slay & Steal Control Box"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 13
+Title.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 26, 0, 26)
+MinBtn.Position = UDim2.new(1, -60, 0, 4)
+MinBtn.BackgroundColor3 = Color3.fromRGB(45, 49, 62)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 15
+MinBtn.Parent = Header
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 26, 0, 26)
+CloseBtn.Position = UDim2.new(1, -30, 0, 4)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(150, 45, 55)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 13
+CloseBtn.Parent = Header
+
+CloseBtn.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-- Tab Bar
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -12, 0, 28)
+TabBar.Position = UDim2.new(0, 6, 0, 40)
+TabBar.BackgroundTransparency = 1
+TabBar.Parent = MainBox
+
+local TabLayout = Instance.new("UIListLayout")
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.Padding = UDim.new(0, 4)
+TabLayout.Parent = TabBar
+
+-- Page Container
+local PageHolder = Instance.new("Frame")
+PageHolder.Size = UDim2.new(1, -12, 1, -76)
+PageHolder.Position = UDim2.new(0, 6, 0, 72)
+PageHolder.BackgroundTransparency = 1
+PageHolder.Parent = MainBox
+
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    TabBar.Visible = not minimized
+    PageHolder.Visible = not minimized
+    MainBox.Size = minimized and UDim2.new(0, 310, 0, 34) or UDim2.new(0, 310, 0, 360)
+    MinBtn.Text = minimized and "+" or "-"
+end)
+
+local Pages = {}
+local TabButtons = {}
+
+local function CreatePage(name)
+    local page = Instance.new("ScrollingFrame")
+    page.Name = name
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.ScrollBarThickness = 4
+    page.CanvasSize = UDim2.new(0, 0, 0, 420)
+    page.Visible = false
+    page.Parent = PageHolder
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 6)
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.Parent = page
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingBottom = UDim.new(0, 6)
+    pad.Parent = page
+
+    Pages[name] = page
+    return page
+end
+
+local function CreateTab(name, widthScale)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(widthScale, -3, 1, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(220, 220, 220)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 11
+    btn.Parent = TabBar
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = btn
+
+    TabButtons[name] = btn
+    btn.MouseButton1Click:Connect(function()
+        for pName, pFrame in pairs(Pages) do
+            pFrame.Visible = (pName == name)
+            TabButtons[pName].BackgroundColor3 = (pName == name) and Color3.fromRGB(55, 110, 210) or Color3.fromRGB(36, 40, 52)
+        end
+    end)
+    return CreatePage(name)
+end
+
+-- UI Helpers
+local function AddSectionLabel(parent, text)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.96, 0, 0, 20)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(150, 175, 220)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.Parent = parent
+end
+
+local function AddToggle(parent, text, initialState, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.96, 0, 0, 30)
+    btn.BackgroundColor3 = initialState and Color3.fromRGB(40, 145, 80) or Color3.fromRGB(40, 44, 56)
+    btn.Text = text .. ": " .. (initialState and "ON" or "OFF")
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.Parent = parent
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = btn
+
+    local state = initialState
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        btn.Text = text .. ": " .. (state and "ON" or "OFF")
+        btn.BackgroundColor3 = state and Color3.fromRGB(40, 145, 80) or Color3.fromRGB(40, 44, 56)
+        callback(state)
+    end)
+    return btn
+end
+
+local function AddActionButton(parent, text, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.96, 0, 0, 30)
+    btn.BackgroundColor3 = Color3.fromRGB(52, 58, 76)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.Parent = parent
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = btn
+
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
+-- Build Tabs
+local MainPage = CreateTab("Main", 0.25)
+local SlayPage = CreateTab("Slay", 0.25)
+local AnimalPage = CreateTab("Animal", 0.25)
+local WorldPage = CreateTab("World", 0.25)
+
+-- Show Main tab initially
+Pages["Main"].Visible = true
+TabButtons["Main"].BackgroundColor3 = Color3.fromRGB(55, 110, 210)
+
+-- ==========================================
+-- TAB 1: MAIN (Auto Steal + TP Base, Speed, Anti-AFK)
+-- ==========================================
+AddSectionLabel(MainPage, "STEAL & BASE TELEPORT")
+
+AddToggle(MainPage, "Auto Steal + TP Base", false, function(v)
+    State.AutoSteal = v
+end)
+
+AddToggle(MainPage, "TP to Base After Steal", true, function(v)
+    State.TPBaseOnSteal = v
+end)
+
+AddActionButton(MainPage, "Teleport to Base Now", function()
+    teleportToBase()
+end)
+
+AddActionButton(MainPage, "Save Current Spot as Base", function()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        SavedBaseCFrame = hrp.CFrame + Vector3.new(0, 3, 0)
+    end
+end)
+
+AddSectionLabel(MainPage, "WALK SPEED & PROTECTION")
+
+local SpeedRow = Instance.new("Frame")
+SpeedRow.Size = UDim2.new(0.96, 0, 0, 30)
+SpeedRow.BackgroundTransparency = 1
+SpeedRow.Parent = MainPage
+
+local SpeedToggle = Instance.new("TextButton")
+SpeedToggle.Size = UDim2.new(0.68, 0, 1, 0)
+SpeedToggle.BackgroundColor3 = Color3.fromRGB(40, 44, 56)
+SpeedToggle.Text = "WalkSpeed: OFF"
+SpeedToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedToggle.Font = Enum.Font.GothamSemibold
+SpeedToggle.TextSize = 12
+SpeedToggle.Parent = SpeedRow
+
+local stc = Instance.new("UICorner")
+stc.CornerRadius = UDim.new(0, 5)
+stc.Parent = SpeedToggle
+
+local SpeedBox = Instance.new("TextBox")
+SpeedBox.Size = UDim2.new(0.29, 0, 1, 0)
+SpeedBox.Position = UDim2.new(0.71, 0, 0, 0)
+SpeedBox.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
+SpeedBox.Text = tostring(State.WalkSpeed)
+SpeedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedBox.Font = Enum.Font.Gotham
+SpeedBox.TextSize = 12
+SpeedBox.Parent = SpeedRow
+
+local sbc = Instance.new("UICorner")
+sbc.CornerRadius = UDim.new(0, 5)
+sbc.Parent = SpeedBox
+
+SpeedBox.FocusLost:Connect(function()
+    local num = tonumber(SpeedBox.Text)
+    if num and num > 0 then
+        State.WalkSpeed = num
+    else
+        SpeedBox.Text = tostring(State.WalkSpeed)
+    end
+end)
+
+SpeedToggle.MouseButton1Click:Connect(function()
+    State.WalkSpeedEnabled = not State.WalkSpeedEnabled
+    SpeedToggle.Text = "WalkSpeed: " .. (State.WalkSpeedEnabled and "ON" or "OFF")
+    SpeedToggle.BackgroundColor3 = State.WalkSpeedEnabled and Color3.fromRGB(40, 145, 80) or Color3.fromRGB(40, 44, 56)
+    if not State.WalkSpeedEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = 16
+    end
+end)
+
+AddToggle(MainPage, "Anti-AFK", true, function(v)
+    State.AntiAFK = v
+end)
+
+-- ==========================================
+-- TAB 2: SLAY (Auto Slay + Slay Filter)
+-- ==========================================
+AddSectionLabel(SlayPage, "AUTO SLAY & TARGET FILTER")
+
+AddToggle(SlayPage, "Auto Slay", false, function(v)
+    State.AutoSlay = v
+end)
+
+local FilterLabel = Instance.new("TextLabel")
+FilterLabel.Size = UDim2.new(0.96, 0, 0, 22)
+FilterLabel.BackgroundColor3 = Color3.fromRGB(32, 36, 48)
+FilterLabel.Text = "Slay Filter: " .. State.SlayFilter
+FilterLabel.TextColor3 = Color3.fromRGB(255, 230, 130)
+FilterLabel.Font = Enum.Font.GothamBold
+FilterLabel.TextSize = 11
+FilterLabel.Parent = SlayPage
+
+local flc = Instance.new("UICorner")
+flc.CornerRadius = UDim.new(0, 5)
+flc.Parent = FilterLabel
+
+local FilterModes = {"ALL", "BOSS", "MINION", "ANIMAL", "EGG"}
+local filterIndex = 1
+
+AddActionButton(SlayPage, "Cycle Slay Filter (ALL / BOSS / MINION / ANIMAL / EGG)", function()
+    filterIndex = (filterIndex % #FilterModes) + 1
+    State.SlayFilter = FilterModes[filterIndex]
+    FilterLabel.Text = "Slay Filter: " .. State.SlayFilter
+end)
+
+local CustomKeywordBox = Instance.new("TextBox")
+CustomKeywordBox.Size = UDim2.new(0.96, 0, 0, 28)
+CustomKeywordBox.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
+CustomKeywordBox.PlaceholderText = "Optional custom target name filter (e.g. Boss, Egg)..."
+CustomKeywordBox.Text = ""
+CustomKeywordBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+CustomKeywordBox.Font = Enum.Font.Gotham
+CustomKeywordBox.TextSize = 11
+CustomKeywordBox.Parent = SlayPage
+
+local ckc = Instance.new("UICorner")
+ckc.CornerRadius = UDim.new(0, 5)
+ckc.Parent = CustomKeywordBox
+
+local function matchesSlayFilter(modelName)
+    local lower = modelName:lower()
+    local custom = CustomKeywordBox.Text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if custom ~= "" and not lower:find(custom, 1, true) then
+        return false
+    end
+
+    if State.SlayFilter == "ALL" then
+        return true
+    elseif State.SlayFilter == "BOSS" then
+        return lower:find("boss") or lower:find("giant") or lower:find("king") or lower:find("lord")
+    elseif State.SlayFilter == "MINION" then
+        return not (lower:find("boss") or lower:find("giant") or lower:find("king"))
+    elseif State.SlayFilter == "ANIMAL" then
+        return lower:find("animal") or lower:find("pet") or lower:find("balut") or lower:find("beast") or lower:find("wolf") or lower:find("spider")
+    elseif State.SlayFilter == "EGG" then
+        return lower:find("egg")
+    end
+    return true
+end
+
+-- ==========================================
+-- TAB 3: ANIMAL PANEL
+-- ==========================================
+AddSectionLabel(AnimalPage, "ANIMAL PANEL")
+
+local AnimalStatus = Instance.new("TextLabel")
+AnimalStatus.Size = UDim2.new(0.96, 0, 0, 24)
+AnimalStatus.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
+AnimalStatus.Text = "Selected Action: " .. State.SelectedAnimalAction
+AnimalStatus.TextColor3 = Color3.fromRGB(200, 230, 255)
+AnimalStatus.Font = Enum.Font.GothamSemibold
+AnimalStatus.TextSize = 11
+AnimalStatus.Parent = AnimalPage
+
+local asc = Instance.new("UICorner")
+asc.CornerRadius = UDim.new(0, 5)
+asc.Parent = AnimalStatus
+
+AddActionButton(AnimalPage, "Mode: Collect / Claim Animals", function()
+    State.SelectedAnimalAction = "Collect"
+    AnimalStatus.Text = "Selected Action: Collect / Claim"
+end)
+
+AddActionButton(AnimalPage, "Mode: Equip Best Animals", function()
+    State.SelectedAnimalAction = "EquipBest"
+    AnimalStatus.Text = "Selected Action: Equip Best"
+end)
+
+AddActionButton(AnimalPage, "Run Animal Action Now", function()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if State.SelectedAnimalAction == "Collect" and hrp then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("ProximityPrompt") and obj.Enabled then
+                local pName = obj.Parent and obj.Parent.Name:lower() or ""
+                if pName:find("animal") or pName:find("pet") or pName:find("balut") or pName:find("egg") then
+                    obj.HoldDuration = 0
+                    pcall(function() fireproximityprompt(obj) end)
+                end
+            end
+        end
+    end
+
+    -- Fire matching animal remotes if present
+    for _, rem in ipairs(ReplicatedStorage:GetDescendants()) do
+        if rem:IsA("RemoteEvent") then
+            local rName = rem.Name:lower()
+            if (State.SelectedAnimalAction == "EquipBest" and (rName:find("equip") or rName:find("best")))
+                or (State.SelectedAnimalAction == "Collect" and (rName:find("animal") or rName:find("collect") or rName:find("claim"))) then
+                pcall(function() rem:FireServer(State.SelectedAnimalAction) end)
+            end
+        end
+    end
+end)
+
+AddActionButton(AnimalPage, "Scan Animal Remotes & Models (F9)", function()
+    print("=== ANIMAL SCAN ===")
+    for _, v in ipairs(Workspace:GetDescendants()) do
+        if v:IsA("Model") and v ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(v) then
+            local n = v.Name:lower()
+            if n:find("animal") or n:find("pet") or n:find("balut") or n:find("egg") then
+                print("Model:", v:GetFullName())
+            end
+        end
+    end
+    for _, r in ipairs(ReplicatedStorage:GetDescendants()) do
+        if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") then
+            local rn = r.Name:lower()
+            if rn:find("animal") or rn:find("pet") or rn:find("equip") or rn:find("balut") then
+                print("Remote:", r.ClassName, r:GetFullName())
+            end
+        end
+    end
+end)
+
+-- ==========================================
+-- TAB 4: WORLD (WEATHER PANEL & EVENT)
+-- ==========================================
+AddSectionLabel(WorldPage, "WEATHER PANEL")
+
+local WeatherLabel = Instance.new("TextLabel")
+WeatherLabel.Size = UDim2.new(0.96, 0, 0, 22)
+WeatherLabel.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
+WeatherLabel.Text = "Weather Preset: " .. State.SelectedWeather
+WeatherLabel.TextColor3 = Color3.fromRGB(180, 220, 255)
+WeatherLabel.Font = Enum.Font.GothamBold
+WeatherLabel.TextSize = 11
+WeatherLabel.Parent = WorldPage
+
+local wlc = Instance.new("UICorner")
+wlc.CornerRadius = UDim.new(0, 5)
+wlc.Parent = WeatherLabel
+
+local function applyWeatherVisual(preset)
+    State.SelectedWeather = preset
+    WeatherLabel.Text = "Weather Preset: " .. preset
+
+    if preset == "Clear" then
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 100000
+        for _, eff in ipairs(Lighting:GetChildren()) do
+            if eff:IsA("Atmosphere") or eff:IsA("ColorCorrectionEffect") then eff:Destroy() end
+        end
+    elseif preset == "Storm" then
+        Lighting.ClockTime = 18
+        Lighting.FogEnd = 250
+        local cc = Lighting:FindFirstChild("BoxWeatherCC") or Instance.new("ColorCorrectionEffect")
+        cc.Name = "BoxWeatherCC"
+        cc.TintColor = Color3.fromRGB(165, 185, 220)
+        cc.Contrast = 0.2
+        cc.Parent = Lighting
+    elseif preset == "Night" then
+        Lighting.ClockTime = 0
+        Lighting.FogEnd = 400
+    elseif preset == "Golden" then
+        Lighting.ClockTime = 17
+        local cc = Lighting:FindFirstChild("BoxWeatherCC") or Instance.new("ColorCorrectionEffect")
+        cc.Name = "BoxWeatherCC"
+        cc.TintColor = Color3.fromRGB(255, 225, 150)
+        cc.Saturation = 0.25
+        cc.Parent = Lighting
+    end
+
+    -- Attempt to trigger any server weather remote if present
+    for _, r in ipairs(ReplicatedStorage:GetDescendants()) do
+        if r:IsA("RemoteEvent") and r.Name:lower():find("weather") then
+            pcall(function() r:FireServer(preset) end)
+        end
+    end
+end
+
+AddActionButton(WorldPage, "Weather: Clear / Day", function() applyWeatherVisual("Clear") end)
+AddActionButton(WorldPage, "Weather: Storm / Fog", function() applyWeatherVisual("Storm") end)
+AddActionButton(WorldPage, "Weather: Night", function() applyWeatherVisual("Night") end)
+AddActionButton(WorldPage, "Weather: Golden", function() applyWeatherVisual("Golden") end)
+
+AddSectionLabel(WorldPage, "EVENT CONTROLS")
+
+AddToggle(WorldPage, "Auto Event (Prompts & Remotes)", false, function(v)
+    State.EventAuto = v
+end)
+
+AddActionButton(WorldPage, "Trigger Event Action / Scan (F9)", function()
+    print("=== EVENT SCAN ===")
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("ProximityPrompt") and obj.Enabled then
+            local pName = obj.Parent and obj.Parent.Name:lower() or ""
+            if pName:find("event") or pName:find("drop") or pName:find("gift") or pName:find("spin") then
+                obj.HoldDuration = 0
+                pcall(function() fireproximityprompt(obj) end)
+            end
+        end
+    end
+    for _, r in ipairs(ReplicatedStorage:GetDescendants()) do
+        if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") then
+            local rn = r.Name:lower()
+            if rn:find("event") or rn:find("spin") or rn:find("claim") or rn:find("reward") then
+                print("Event Remote:", r.ClassName, r:GetFullName())
+                if r:IsA("RemoteEvent") then
+                    pcall(function() r:FireServer() end)
+                end
+            end
+        end
+    end
+end)
+
+-- ==========================================
+-- BACKGROUND LOOPS (Auto Steal + TP Base, Auto Slay, Speed, Event)
+-- ==========================================
+
+-- Auto Steal & Teleport to Base
+task.spawn(function()
+    while task.wait(0.2) do
+        if State.AutoSteal then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if char and hrp then
+                local stoleSomething = false
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("ProximityPrompt") and obj.Enabled then
+                        obj.HoldDuration = 0
+                        local part = obj.Parent:IsA("BasePart") and obj.Parent or (obj.Parent and obj.Parent:FindFirstChildWhichIsA("BasePart"))
+                        if part and (hrp.Position - part.Position).Magnitude <= State.StealRange then
+                            local ok = pcall(function() fireproximityprompt(obj) end)
+                            if ok then
+                                stoleSomething = true
+                            end
+                        end
+                    end
+                end
+
+                if stoleSomething and State.TPBaseOnSteal then
+                    task.wait(0.15)
+                    teleportToBase()
+                    task.wait(0.8)
+                end
+            end
+        end
+    end
+end)
+
+-- Auto Slay with Filter
+local function findSlayTarget(hrp)
+    local bestRoot = nil
+    local bestDist = 45
+    for _, model in ipairs(Workspace:GetDescendants()) do
+        if model:IsA("Model") and model ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(model) then
+            if matchesSlayFilter(model.Name) then
+                local hum = model:FindFirstChildOfClass("Humanoid")
+                local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
+                local hasValidHealth = (not hum) or (hum.Health > 0)
+                if root and hasValidHealth then
+                    local d = (hrp.Position - root.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestRoot = root
+                    end
+                end
+            end
+        end
+    end
+    return bestRoot
+end
+
+task.spawn(function()
+    while task.wait(0.15) do
+        if State.AutoSlay then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if char and hrp then
+                local tool = char:FindFirstChildOfClass("Tool")
+                if not tool then
+                    local bpTool = LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+                    if bpTool then
+                        bpTool.Parent = char
+                        tool = bpTool
+                    end
+                end
+
+                local target = findSlayTarget(hrp)
+                if target then
+                    hrp.CFrame = CFrame.new(hrp.Position, Vector3.new(target.Position.X, hrp.Position.Y, target.Position.Z))
+                    if tool then
+                        pcall(function() tool:Activate() end)
+                        local handle = tool:FindFirstChild("Handle")
+                        if handle and firetouchinterest then
+                            pcall(function()
+                                firetouchinterest(handle, target, 0)
+                                firetouchinterest(handle, target, 1)
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- Auto Event Loop
+task.spawn(function()
+    while task.wait(1) do
+        if State.EventAuto then
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj:IsA("ProximityPrompt") and obj.Enabled then
+                    local pName = obj.Parent and obj.Parent.Name:lower() or ""
+                    if pName:find("event") or pName:find("gift") or pName:find("drop") then
+                        obj.HoldDuration = 0
+                        pcall(function() fireproximityprompt(obj) end)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- WalkSpeed Enforcement
+RunService.RenderStepped:Connect(function()
+    if State.WalkSpeedEnabled and LocalPlayer.Character then
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.WalkSpeed = State.WalkSpeed
+        end
+    end
+end)
+
+-- Anti-AFK
+LocalPlayer.Idled:Connect(function()
+    if State.AntiAFK then
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end
+end)
