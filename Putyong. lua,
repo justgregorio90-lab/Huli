@@ -1,0 +1,143 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local EggTemplates = ReplicatedStorage:WaitForChild("EggTemplates")
+local EggSpawns = Workspace:WaitForChild("EggSpawns")
+local Bases = Workspace:WaitForChild("Bases")
+
+local SPAWN_INTERVAL = 5
+local MAX_EGGS = 10
+local CARRY_SPEED = 12 -- Slower walkspeed while carrying an egg
+local DEFAULT_SPEED = 16
+
+-- 1. Setup Player Leaderstats & Base Assignment
+Players.PlayerAdded:Connect(function(player)
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+
+	local cash = Instance.new("IntValue")
+	cash.Name = "Cash"
+	cash.Value = 0
+	cash.Parent = leaderstats
+
+	local steals = Instance.new("IntValue")
+	steals.Name = "Eggs"
+	steals.Value = 0
+	steals.Parent = leaderstats
+
+	-- Track if player is currently holding an egg
+	player:SetAttribute("CarryingEgg", false)
+
+	-- Drop egg if player dies
+	player.CharacterAdded:Connect(function(char)
+		player:SetAttribute("CarryingEgg", false)
+		local humanoid = char:WaitForChild("Humanoid")
+		humanoid.Died:Connect(function()
+			local carried = char:FindFirstChild("CarriedEgg")
+			if carried then
+				carried:Destroy()
+			end
+			player:SetAttribute("CarryingEgg", false)
+		end)
+	end)
+end)
+
+-- 2. Attach Egg to Player
+local function pickupEgg(player, eggModel)
+	if player:GetAttribute("CarryingEgg") then return end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local humanoid = char and char:FindFirstChild("Humanoid")
+	if not hrp or not humanoid then return end
+
+	player:SetAttribute("CarryingEgg", true)
+	humanoid.WalkSpeed = CARRY_SPEED
+
+	-- Remove prompt & weld egg above player's head
+	local prompt = eggModel:FindFirstChildOfClass("ProximityPrompt")
+	if prompt then prompt:Destroy() end
+
+	eggModel.Name = "CarriedEgg"
+	eggModel.Anchored = false
+	eggModel.CanCollide = false
+	eggModel.CFrame = hrp.CFrame * CFrame.new(0, 3.2, 0)
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = hrp
+	weld.Part1 = eggModel
+	weld.Parent = eggModel
+
+	eggModel.Parent = char
+end
+
+-- 3. Spawn Random Eggs in Arena
+local function spawnEgg()
+	local currentEggs = 0
+	for _, obj in ipairs(Workspace:GetChildren()) do
+		if obj:GetAttribute("IsArenaEgg") then
+			currentEggs += 1
+		end
+	end
+	if currentEggs >= MAX_EGGS then return end
+
+	local spawns = EggSpawns:GetChildren()
+	local templates = EggTemplates:GetChildren()
+	if #spawns == 0 or #templates == 0 then return end
+
+	local chosenSpawn = spawns[math.random(1, #spawns)]
+	local chosenTemplate = templates[math.random(1, #templates)]:Clone()
+
+	chosenTemplate:SetAttribute("IsArenaEgg", true)
+	chosenTemplate.Anchored = true
+	chosenTemplate.CanCollide = false
+	chosenTemplate.CFrame = chosenSpawn.CFrame + Vector3.new(0, 2, 0)
+	chosenTemplate.Parent = Workspace
+
+	-- Add Steal / Pick Up Prompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Steal Egg"
+	prompt.ObjectText = chosenTemplate.Rarity.Value .. " Egg ($" .. chosenTemplate.Value.Value .. ")"
+	prompt.HoldDuration = 0.75
+	prompt.MaxActivationDistance = 10
+	prompt.Parent = chosenTemplate
+
+	prompt.Triggered:Connect(function(player)
+		pickupEgg(player, chosenTemplate)
+	end)
+end
+
+-- 4. Base Drop-Off Zones (Cash In & Hatch)
+for _, base in ipairs(Bases:GetChildren()) do
+	local dropZone = base:FindFirstChild("DropZone")
+	if dropZone then
+		dropZone.Touched:Connect(function(hit)
+			local char = hit.Parent
+			local player = Players:GetPlayerFromCharacter(char)
+			if not player or not player:GetAttribute("CarryingEgg") then return end
+
+			local carriedEgg = char:FindFirstChild("CarriedEgg")
+			if carriedEgg then
+				local reward = carriedEgg:FindFirstChild("Value") and carriedEgg.Value.Value or 50
+				player.leaderstats.Cash.Value += reward
+				player.leaderstats.Eggs.Value += 1
+
+				carriedEgg:Destroy()
+				player:SetAttribute("CarryingEgg", false)
+
+				local humanoid = char:FindFirstChild("Humanoid")
+				if humanoid then
+					humanoid.WalkSpeed = DEFAULT_SPEED
+				end
+			end
+		end)
+	end
+end
+
+-- Spawn Loop
+task.spawn(function()
+	while task.wait(SPAWN_INTERVAL) do
+		spawnEgg()
+	end
+end)
