@@ -1,0 +1,293 @@
+--!strict
+-- Functional Steal Hub UI Box (LocalScript / Studio or Executor)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ==========================================
+-- CONFIG & FILTER STATE
+-- ==========================================
+local Config = {
+	FilterOptions = { "All", "Common", "Rare", "Epic", "Mythic", "Secret" },
+	FilterIndex = 1,
+	AutoSteal = false,
+	AutoSlayMelt = false,
+	WalkSpeedEnabled = false,
+	WalkSpeed = 28,
+	AntiAFK = true,
+	AntiHit = false,
+	ShowPetsPanel = true,
+	ShowWeatherPanel = true,
+	PetFolders = { "Pets", "StealablePets", "DroppedPets", "ActivePets", "WorldPets", "SpawnedPets" },
+	WeatherNames = { "Weather", "CurrentWeather", "ActiveWeather", "EventWeather" },
+}
+
+local function getActiveFilter(): string
+	return Config.FilterOptions[Config.FilterIndex]
+end
+
+-- Remove old UI if re-run
+local oldGui = PlayerGui:FindFirstChild("PetStealHubBox")
+if oldGui then
+	oldGui:Destroy()
+end
+
+-- ==========================================
+-- MAIN HUB BOX UI
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PetStealHubBox"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+local HubBox = Instance.new("Frame")
+HubBox.Name = "HubBox"
+HubBox.Size = UDim2.fromOffset(390, 410)
+HubBox.Position = UDim2.new(0.5, -195, 0.5, -205)
+HubBox.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+HubBox.BorderSizePixel = 0
+HubBox.Active = true
+HubBox.Parent = ScreenGui
+Instance.new("UICorner", HubBox).CornerRadius = UDim.new(0, 14)
+
+local hubStroke = Instance.new("UIStroke")
+hubStroke.Color = Color3.fromRGB(255, 115, 175)
+hubStroke.Thickness = 2
+hubStroke.Parent = HubBox
+
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 40)
+TopBar.BackgroundColor3 = Color3.fromRGB(36, 30, 44)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = HubBox
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
+
+local HubTitle = Instance.new("TextLabel")
+HubTitle.Size = UDim2.new(1, -80, 1, 0)
+HubTitle.Position = UDim2.fromOffset(14, 0)
+HubTitle.BackgroundTransparency = 1
+HubTitle.Text = "Pet Steal Hub"
+HubTitle.TextColor3 = Color3.fromRGB(255, 225, 240)
+HubTitle.Font = Enum.Font.GothamBold
+HubTitle.TextSize = 15
+HubTitle.TextXAlignment = Enum.TextXAlignment.Left
+HubTitle.Parent = TopBar
+
+local CollapseBtn = Instance.new("TextButton")
+CollapseBtn.Size = UDim2.fromOffset(30, 26)
+CollapseBtn.Position = UDim2.new(1, -40, 0.5, -13)
+CollapseBtn.BackgroundColor3 = Color3.fromRGB(255, 105, 165)
+CollapseBtn.Text = "-"
+CollapseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CollapseBtn.Font = Enum.Font.GothamBold
+CollapseBtn.TextSize = 16
+CollapseBtn.Parent = TopBar
+Instance.new("UICorner", CollapseBtn).CornerRadius = UDim.new(0, 7)
+
+-- Dragging for HubBox
+do
+	local dragging = false
+	local dragInput: InputObject? = nil
+	local dragStart = Vector3.zero
+	local startPos = HubBox.Position
+
+	TopBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = HubBox.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	TopBar.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			HubBox.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+local ScrollBody = Instance.new("ScrollingFrame")
+ScrollBody.Name = "ScrollBody"
+ScrollBody.Size = UDim2.new(1, -16, 1, -52)
+ScrollBody.Position = UDim2.fromOffset(8, 46)
+ScrollBody.BackgroundTransparency = 1
+ScrollBody.ScrollBarThickness = 5
+ScrollBody.ScrollBarImageColor3 = Color3.fromRGB(255, 115, 175)
+ScrollBody.CanvasSize = UDim2.new(0, 0, 0, 520)
+ScrollBody.Parent = HubBox
+
+local BodyLayout = Instance.new("UIListLayout")
+BodyLayout.Padding = UDim.new(0, 8)
+BodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+BodyLayout.Parent = ScrollBody
+
+-- ==========================================
+-- ON-SCREEN PETS PANEL & WEATHER PANEL
+-- ==========================================
+local PetsPanel = Instance.new("Frame")
+PetsPanel.Name = "PetsPanel"
+PetsPanel.Size = UDim2.fromOffset(220, 175)
+PetsPanel.Position = UDim2.new(0, 16, 0.2, 0)
+PetsPanel.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+PetsPanel.BackgroundTransparency = 0.06
+PetsPanel.BorderSizePixel = 0
+PetsPanel.Active = true
+PetsPanel.Draggable = true
+PetsPanel.Parent = ScreenGui
+Instance.new("UICorner", PetsPanel).CornerRadius = UDim.new(0, 12)
+local petsStroke = Instance.new("UIStroke")
+petsStroke.Color = Color3.fromRGB(255, 115, 175)
+petsStroke.Thickness = 1.5
+petsStroke.Parent = PetsPanel
+
+local PetsPanelTitle = Instance.new("TextLabel")
+PetsPanelTitle.Size = UDim2.new(1, -12, 0, 26)
+PetsPanelTitle.Position = UDim2.fromOffset(8, 2)
+PetsPanelTitle.BackgroundTransparency = 1
+PetsPanelTitle.Text = "Pets Panel (0)"
+PetsPanelTitle.TextColor3 = Color3.fromRGB(255, 195, 225)
+PetsPanelTitle.Font = Enum.Font.GothamBold
+PetsPanelTitle.TextSize = 14
+PetsPanelTitle.TextXAlignment = Enum.TextXAlignment.Left
+PetsPanelTitle.Parent = PetsPanel
+
+local PetsPanelList = Instance.new("ScrollingFrame")
+PetsPanelList.Size = UDim2.new(1, -12, 1, -32)
+PetsPanelList.Position = UDim2.fromOffset(6, 28)
+PetsPanelList.BackgroundColor3 = Color3.fromRGB(33, 33, 42)
+PetsPanelList.BorderSizePixel = 0
+PetsPanelList.ScrollBarThickness = 4
+PetsPanelList.CanvasSize = UDim2.new(0, 0, 0, 0)
+PetsPanelList.Parent = PetsPanel
+Instance.new("UICorner", PetsPanelList).CornerRadius = UDim.new(0, 8)
+
+local petsItemLayout = Instance.new("UIListLayout")
+petsItemLayout.Padding = UDim.new(0, 4)
+petsItemLayout.Parent = PetsPanelList
+
+local WeatherPanel = Instance.new("Frame")
+WeatherPanel.Name = "WeatherPanel"
+WeatherPanel.Size = UDim2.fromOffset(220, 76)
+WeatherPanel.Position = UDim2.new(0, 16, 0.2, 185)
+WeatherPanel.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+WeatherPanel.BackgroundTransparency = 0.06
+WeatherPanel.BorderSizePixel = 0
+WeatherPanel.Active = true
+WeatherPanel.Draggable = true
+WeatherPanel.Parent = ScreenGui
+Instance.new("UICorner", WeatherPanel).CornerRadius = UDim.new(0, 12)
+local weatherStroke = Instance.new("UIStroke")
+weatherStroke.Color = Color3.fromRGB(255, 115, 175)
+weatherStroke.Thickness = 1.5
+weatherStroke.Parent = WeatherPanel
+
+local WeatherPanelTitle = Instance.new("TextLabel")
+WeatherPanelTitle.Size = UDim2.new(1, -12, 0, 24)
+WeatherPanelTitle.Position = UDim2.fromOffset(8, 4)
+WeatherPanelTitle.BackgroundTransparency = 1
+WeatherPanelTitle.Text = "Weather Panel"
+WeatherPanelTitle.TextColor3 = Color3.fromRGB(255, 195, 225)
+WeatherPanelTitle.Font = Enum.Font.GothamBold
+WeatherPanelTitle.TextSize = 14
+WeatherPanelTitle.TextXAlignment = Enum.TextXAlignment.Left
+WeatherPanelTitle.Parent = WeatherPanel
+
+local WeatherStatusLabel = Instance.new("TextLabel")
+WeatherStatusLabel.Size = UDim2.new(1, -12, 0, 36)
+WeatherStatusLabel.Position = UDim2.fromOffset(8, 28)
+WeatherStatusLabel.BackgroundTransparency = 1
+WeatherStatusLabel.Text = "Weather: Clear"
+WeatherStatusLabel.TextColor3 = Color3.fromRGB(235, 235, 245)
+WeatherStatusLabel.Font = Enum.Font.GothamSemibold
+WeatherStatusLabel.TextSize = 13
+WeatherStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+WeatherStatusLabel.TextWrapped = true
+WeatherStatusLabel.Parent = WeatherPanel
+
+-- ==========================================
+-- CONTROL HELPERS
+-- ==========================================
+local nextOrder = 1
+local function reserveOrder(): number
+	local o = nextOrder
+	nextOrder += 1
+	return o
+end
+
+local function addToggle(label: string, initial: boolean, callback: (boolean) -> ())
+	local active = initial
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 38)
+	row.LayoutOrder = reserveOrder()
+	row.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+	row.BorderSizePixel = 0
+	row.Parent = ScrollBody
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
+
+	local txt = Instance.new("TextLabel")
+	txt.Size = UDim2.new(1, -86, 1, 0)
+	txt.Position = UDim2.fromOffset(10, 0)
+	txt.BackgroundTransparency = 1
+	txt.Text = label
+	txt.TextColor3 = Color3.fromRGB(240, 240, 248)
+	txt.Font = Enum.Font.GothamSemibold
+	txt.TextSize = 13
+	txt.TextXAlignment = Enum.TextXAlignment.Left
+	txt.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(66, 26)
+	btn.Position = UDim2.new(1, -74, 0.5, -13)
+	btn.BackgroundColor3 = active and Color3.fromRGB(255, 95, 160) or Color3.fromRGB(70, 70, 85)
+	btn.Text = active and "ON" or "OFF"
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	btn.MouseButton1Click:Connect(function()
+		active = not active
+		btn.Text = active and "ON" or "OFF"
+		btn.BackgroundColor3 = active and Color3.fromRGB(255, 95, 160) or Color3.fromRGB(70, 70, 85)
+		callback(active)
+	end)
+end
+
+local function addButton(label: string, callback: () -> TextButton?): TextButton
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -6, 0, 38)
+	btn.LayoutOrder = reserveOrder()
+	btn.BackgroundColor3 = Color3.fromRGB(190, 65, 125)
+	btn.Text = label
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.Parent = ScrollBody
+	Instance.new("
