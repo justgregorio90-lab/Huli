@@ -1,0 +1,202 @@
+--!strict
+-- Lynx-Style Hub UI for "Slay and Steal an Egg" (LocalScript)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ==========================================
+-- CONFIG & STATE
+-- ==========================================
+local Config = {
+	RarityFilters = { "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine" },
+	RarityIndex = 1,
+	AutoStealEgg = false,
+	AutoSlay = false,
+	AutoHatchOrCollect = false,
+	WalkSpeedEnabled = false,
+	WalkSpeed = 30,
+	AntiHit = false,
+	AntiAFK = true,
+	ShowEggsPanel = true,
+	ShowWeatherPanel = true,
+	EggFolders = { "Eggs", "StealableEggs", "DroppedEggs", "SpawnedEggs", "WorldEggs", "ActiveEggs", "Nests" },
+	WeatherKeys = { "Weather", "CurrentWeather", "ActiveWeather", "EventWeather", "ServerWeather" },
+}
+
+local function getCurrentFilter(): string
+	return Config.RarityFilters[Config.RarityIndex]
+end
+
+-- Remove duplicate instance if re-run
+local old = PlayerGui:FindFirstChild("LynxEggSlayHub")
+if old then
+	old:Destroy()
+end
+
+-- ==========================================
+-- LYNX-STYLE HUB UI (SLEEK SIDEBAR + TABS)
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "LynxEggSlayHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "LynxMainFrame"
+MainFrame.Size = UDim2.fromOffset(520, 340)
+MainFrame.Position = UDim2.new(0.5, -260, 0.5, -170)
+MainFrame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(70, 210, 195) -- Lynx Cyan/Teal Accent
+MainStroke.Thickness = 1.8
+MainStroke.Parent = MainFrame
+
+-- Top Header
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 38)
+Header.BackgroundColor3 = Color3.fromRGB(22, 25, 34)
+Header.BorderSizePixel = 0
+Header.Parent = MainFrame
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 12)
+
+local BrandLabel = Instance.new("TextLabel")
+BrandLabel.Size = UDim2.new(1, -90, 1, 0)
+BrandLabel.Position = UDim2.fromOffset(14, 0)
+BrandLabel.BackgroundTransparency = 1
+BrandLabel.Text = "LYNX  |  Slay & Steal an Egg"
+BrandLabel.TextColor3 = Color3.fromRGB(95, 235, 220)
+BrandLabel.Font = Enum.Font.GothamBold
+BrandLabel.TextSize = 14
+BrandLabel.TextXAlignment = Enum.TextXAlignment.Left
+BrandLabel.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.fromOffset(28, 24)
+MinBtn.Position = UDim2.new(1, -38, 0.5, -12)
+MinBtn.BackgroundColor3 = Color3.fromRGB(34, 40, 54)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(220, 230, 240)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.Parent = Header
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+-- Draggable Header
+do
+	local dragging = false
+	local dragInput: InputObject? = nil
+	local dragStart = Vector3.zero
+	local startPos = MainFrame.Position
+
+	Header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = MainFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	Header.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			MainFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- Left Sidebar Navigation (Lynx Layout)
+local Sidebar = Instance.new("Frame")
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 132, 1, -46)
+Sidebar.Position = UDim2.fromOffset(8, 42)
+Sidebar.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
+Sidebar.BorderSizePixel = 0
+Sidebar.Parent = MainFrame
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 9)
+
+local SideLayout = Instance.new("UIListLayout")
+SideLayout.Padding = UDim.new(0, 6)
+SideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+SideLayout.Parent = Sidebar
+
+local SidePad = Instance.new("UIPadding")
+SidePad.PaddingTop = UDim.new(0, 8)
+SidePad.Parent = Sidebar
+
+-- Right Content Container
+local PageContainer = Instance.new("Frame")
+PageContainer.Name = "PageContainer"
+PageContainer.Size = UDim2.new(1, -152, 1, -46)
+PageContainer.Position = UDim2.fromOffset(146, 42)
+PageContainer.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
+PageContainer.BorderSizePixel = 0
+PageContainer.Parent = MainFrame
+Instance.new("UICorner", PageContainer).CornerRadius = UDim.new(0, 9)
+
+local pages: { [string]: ScrollingFrame } = {}
+local navButtons: { [string]: TextButton } = {}
+
+local function createTabPage(tabName: string, order: number): ScrollingFrame
+	local page = Instance.new("ScrollingFrame")
+	page.Name = tabName .. "Page"
+	page.Size = UDim2.new(1, -12, 1, -12)
+	page.Position = UDim2.fromOffset(6, 6)
+	page.BackgroundTransparency = 1
+	page.ScrollBarThickness = 4
+	page.ScrollBarImageColor3 = Color3.fromRGB(70, 210, 195)
+	page.CanvasSize = UDim2.new(0, 0, 0, 320)
+	page.Visible = false
+	page.Parent = PageContainer
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 7)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = page
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -14, 0, 32)
+	btn.LayoutOrder = order
+	btn.BackgroundColor3 = Color3.fromRGB(28, 32, 43)
+	btn.Text = tabName
+	btn.TextColor3 = Color3.fromRGB(185, 195, 210)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 12
+	btn.Parent = Sidebar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	btn.MouseButton1Click:Connect(function()
+		for k, p in pairs(pages) do
+			p.Visible = (k == tabName)
+		end
+		for k, b in pairs(navButtons) do
+			b.BackgroundColor3 = (k == tabName) and Color3.fromRGB(45, 165, 155) or Color3.fromRGB(28, 32, 4
