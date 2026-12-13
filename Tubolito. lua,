@@ -1,0 +1,333 @@
+-- Functional Utility Box: Instant Steal, WalkSpeed, Auto Slay, Fly
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local State = {
+    InstantSteal = false,
+    SpeedEnabled = false,
+    WalkSpeed = 65,
+    AutoSlay = false,
+    Fly = false,
+    FlySpeed = 60
+}
+
+-- Create ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "UtilityBoxGUI"
+ScreenGui.ResetOnSpawn = false
+pcall(function() ScreenGui.Parent = game:GetService("CoreGui") end)
+if not ScreenGui.Parent then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Main Draggable Box
+local Box = Instance.new("Frame")
+Box.Name = "MainBox"
+Box.Size = UDim2.new(0, 240, 0, 270)
+Box.Position = UDim2.new(0.05, 0, 0.25, 0)
+Box.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+Box.BorderSizePixel = 0
+Box.Active = true
+Box.Draggable = true
+Box.Parent = ScreenGui
+
+local BoxCorner = Instance.new("UICorner")
+BoxCorner.CornerRadius = UDim.new(0, 8)
+BoxCorner.Parent = Box
+
+local Header = Instance.new("TextLabel")
+Header.Size = UDim2.new(1, 0, 0, 34)
+Header.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
+Header.Text = "  Slay & Steal Box"
+Header.TextColor3 = Color3.fromRGB(255, 255, 255)
+Header.TextXAlignment = Enum.TextXAlignment.Left
+Header.Font = Enum.Font.GothamBold
+Header.TextSize = 13
+Header.Parent = Box
+
+local HeaderCorner = Instance.new("UICorner")
+HeaderCorner.CornerRadius = UDim.new(0, 8)
+HeaderCorner.Parent = Header
+
+-- Minimize / Close Button
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 28, 0, 28)
+MinBtn.Position = UDim2.new(1, -31, 0, 3)
+MinBtn.BackgroundColor3 = Color3.fromRGB(45, 48, 60)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.Parent = Header
+
+local Container = Instance.new("Frame")
+Container.Size = UDim2.new(1, 0, 1, -36)
+Container.Position = UDim2.new(0, 0, 0, 36)
+Container.BackgroundTransparency = 1
+Container.Parent = Box
+
+local ListLayout = Instance.new("UIListLayout")
+ListLayout.Padding = UDim.new(0, 8)
+ListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+ListLayout.Parent = Container
+
+local Pad = Instance.new("UIPadding")
+Pad.PaddingTop = UDim.new(0, 8)
+Pad.Parent = Container
+
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    Container.Visible = not minimized
+    Box.Size = minimized and UDim2.new(0, 240, 0, 34) or UDim2.new(0, 240, 0, 270)
+    MinBtn.Text = minimized and "+" or "-"
+end)
+
+local function MakeToggle(labelText, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.9, 0, 0, 34)
+    btn.BackgroundColor3 = Color3.fromRGB(42, 45, 56)
+    btn.Text = labelText .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(235, 235, 235)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.Parent = Container
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = btn
+
+    local on = false
+    btn.MouseButton1Click:Connect(function()
+        on = not on
+        btn.Text = labelText .. ": " .. (on and "ON" or "OFF")
+        btn.BackgroundColor3 = on and Color3.fromRGB(40, 150, 85) or Color3.fromRGB(42, 45, 56)
+        callback(on)
+    end)
+    return btn
+end
+
+-- 1. INSTANT STEAL (Zero hold time + auto-fires nearby prompts)
+MakeToggle("Instant Steal", function(v)
+    State.InstantSteal = v
+end)
+
+task.spawn(function()
+    while task.wait(0.15) do
+        if State.InstantSteal then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj:IsA("ProximityPrompt") and obj.Enabled then
+                    obj.HoldDuration = 0
+                    if hrp then
+                        local part = obj.Parent:IsA("BasePart") and obj.Parent or obj.Parent:FindFirstChildWhichIsA("BasePart")
+                        if part and (hrp.Position - part.Position).Magnitude <= (obj.MaxActivationDistance + 12) then
+                            pcall(function() fireproximityprompt(obj) end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- 2. WALK SPEED (Toggle + Custom Speed Box)
+local SpeedRow = Instance.new("Frame")
+SpeedRow.Size = UDim2.new(0.9, 0, 0, 34)
+SpeedRow.BackgroundTransparency = 1
+SpeedRow.Parent = Container
+
+local SpeedBtn = Instance.new("TextButton")
+SpeedBtn.Size = UDim2.new(0.68, 0, 1, 0)
+SpeedBtn.BackgroundColor3 = Color3.fromRGB(42, 45, 56)
+SpeedBtn.Text = "WalkSpeed: OFF"
+SpeedBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
+SpeedBtn.Font = Enum.Font.GothamSemibold
+SpeedBtn.TextSize = 12
+SpeedBtn.Parent = SpeedRow
+
+local sc = Instance.new("UICorner")
+sc.CornerRadius = UDim.new(0, 6)
+sc.Parent = SpeedBtn
+
+local SpeedInput = Instance.new("TextBox")
+SpeedInput.Size = UDim2.new(0.29, 0, 1, 0)
+SpeedInput.Position = UDim2.new(0.71, 0, 0, 0)
+SpeedInput.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
+SpeedInput.Text = "65"
+SpeedInput.PlaceholderText = "Speed"
+SpeedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedInput.Font = Enum.Font.Gotham
+SpeedInput.TextSize = 12
+SpeedInput.Parent = SpeedRow
+
+local ic = Instance.new("UICorner")
+ic.CornerRadius = UDim.new(0, 6)
+ic.Parent = SpeedInput
+
+SpeedInput.FocusLost:Connect(function()
+    local val = tonumber(SpeedInput.Text)
+    if val and val > 0 then
+        State.WalkSpeed = val
+    else
+        SpeedInput.Text = tostring(State.WalkSpeed)
+    end
+end)
+
+SpeedBtn.MouseButton1Click:Connect(function()
+    State.SpeedEnabled = not State.SpeedEnabled
+    SpeedBtn.Text = "WalkSpeed: " .. (State.SpeedEnabled and "ON" or "OFF")
+    SpeedBtn.BackgroundColor3 = State.SpeedEnabled and Color3.fromRGB(40, 150, 85) or Color3.fromRGB(42, 45, 56)
+    if not State.SpeedEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = 16
+    end
+end)
+
+-- 3. AUTO SLAY (Equips weapon/tool & attacks nearest NPC/enemy)
+MakeToggle("Auto Slay", function(v)
+    State.AutoSlay = v
+end)
+
+local function getNearestTarget(hrp)
+    local nearestPart = nil
+    local shortestDist = 35
+    for _, model in ipairs(Workspace:GetDescendants()) do
+        if model:IsA("Model") and model ~= LocalPlayer.Character and not Players:GetPlayerFromCharacter(model) then
+            local hum = model:FindFirstChildOfClass("Humanoid")
+            local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
+            if hum and hum.Health > 0 and root then
+                local dist = (hrp.Position - root.Position).Magnitude
+                if dist < shortestDist then
+                    shortestDist = dist
+                    nearestPart = root
+                end
+            end
+        end
+    end
+    return nearestPart
+end
+
+task.spawn(function()
+    while task.wait(0.15) do
+        if State.AutoSlay then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if char and hrp then
+                -- Equip first tool in backpack if none equipped
+                local tool = char:FindFirstChildOfClass("Tool")
+                if not tool then
+                    local bpTool = LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+                    if bpTool then
+                        bpTool.Parent = char
+                        tool = bpTool
+                    end
+                end
+
+                local target = getNearestTarget(hrp)
+                if target then
+                    -- Face target and activate weapon
+                    hrp.CFrame = CFrame.new(hrp.Position, Vector3.new(target.Position.X, hrp.Position.Y, target.Position.Z))
+                    if tool then
+                        tool:Activate()
+                        local handle = tool:FindFirstChild("Handle")
+                        if handle and firetouchinterest then
+                            pcall(function()
+                                firetouchinterest(handle, target, 0)
+                                firetouchinterest(handle, target, 1)
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- 4. FLY (Camera-directional flight)
+local bodyGyro, bodyVel
+
+local function stopFly()
+    if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+    if bodyVel then bodyVel:Destroy() bodyVel = nil end
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        char:FindFirstChildOfClass("Humanoid").PlatformStand = false
+    end
+end
+
+local function startFly()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+
+    stopFly()
+    hum.PlatformStand = true
+
+    bodyGyro = Instance.new("BodyGyro")
+    bodyGyro.P = 9e4
+    bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+    bodyGyro.CFrame = hrp.CFrame
+    bodyGyro.Parent = hrp
+
+    bodyVel = Instance.new("BodyVelocity")
+    bodyVel.Velocity = Vector3.zero
+    bodyVel.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+    bodyVel.Parent = hrp
+end
+
+MakeToggle("Fly", function(v)
+    State.Fly = v
+    if v then
+        startFly()
+    else
+        stopFly()
+    end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    if State.Fly then startFly() end
+end)
+
+-- Main Loop for WalkSpeed & Fly Movement
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if State.SpeedEnabled and hum and not State.Fly then
+        hum.WalkSpeed = State.WalkSpeed
+    end
+
+    if State.Fly and hrp and bodyGyro and bodyVel then
+        bodyGyro.CFrame = Camera.CFrame
+        local moveDir = hum and hum.MoveDirection or Vector3.zero
+        local vertical = 0
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+            vertical = 1
+        elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+            vertical = -1
+        end
+
+        -- Convert movement relative to camera angle (works on both PC & Mobile joystick)
+        local camLook = Camera.CFrame.LookVector
+        local camRight = Camera.CFrame.RightVector
+        local flatForward = Vector3.new(camLook.X, 0, camLook.Z)
+        if flatForward.Magnitude > 0 then flatForward = flatForward.Unit end
+
+        local forwardAmt = moveDir:Dot(flatForward)
+        local rightAmt = moveDir:Dot(camRight)
+
+        local flyVec = (camLook * forwardAmt) + (camRight * rightAmt) + Vector3.new(0, vertical, 0)
+        if flyVec.Magnitude > 0 then
+            flyVec = flyVec.Unit * State.FlySpeed
+        end
+        bodyVel.Velocity = flyVec
+    end
+end)
